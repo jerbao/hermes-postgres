@@ -126,9 +126,13 @@ Avoid:
 | D4 | No webhook ingress; one owner pod per platform connection | owner |
 | D5 | Nothing goes upstream before both stages work | owner |
 | D6 | The `state.db` backend is a plugin in this repository; core changes are numbered patches in `hermes-kubernetes` | owner |
-| D7 | Driver: `psycopg` 3 with `psycopg_pool`; schema-qualified SQL instead of `SET search_path` | proposed |
-| D8 | Migrations are versioned, run under an advisory lock, and are expand/contract only; a pod accepts any schema at or above its minimum | proposed |
-| D9 | One PostgreSQL schema per Hermes profile, named from the profile name, not a path | proposed |
+| D7 | Driver: `psycopg` 3 with **one `psycopg_pool.ConnectionPool` per pod**, shared by every profile the pod serves; schema-qualified SQL instead of `SET search_path`; connects to the CNPG read-write service (primary only) | owner |
+| D8 | Migrations are versioned, run under an advisory lock, expand/contract only, and **each migration is one transaction** (all or nothing); a pod accepts any schema at or above its minimum | owner |
+| D9 | One PostgreSQL schema per Hermes profile, named from the profile name, not a path | owner |
+
+D7 sizing. The 3 CNPG instances are not 3 pools: only the primary accepts writes, the other two are replicas for failover. Pools live in the Hermes pods. `psycopg_pool` defaults to `min_size=4` per pool (psycopg.org/psycopg3/docs/api/pool.html); PostgreSQL defaults to `max_connections` "typically 100" (postgresql.org/docs/18/runtime-config-connection.html), and no CNPG cluster here overrides it. One pool per profile would need 3 pods x 9 profiles x 4 = 108 idle connections, above the default. One pool per pod with `min_size=2`, `max_size=10` keeps 3 pods at 6 to 30. `max_size` is set from measured concurrency in S1.2, not guessed.
+
+D8 limit. PostgreSQL DDL is transactional (wiki.postgresql.org/wiki/Transactional_DDL_in_PostgreSQL:_A_Competitive_Analysis), so a migration of tables, columns and constraints commits or rolls back whole. `CREATE INDEX CONCURRENTLY` "cannot" run inside a transaction block (postgresql.org/docs/18/sql-createindex.html); a plain `CREATE INDEX` can, but blocks writes on that table while it builds. Index builds on large tables (`messages` of a 2.4 GB profile) are therefore a separate, idempotent step after the transactional migration: build concurrently, check `pg_index.indisvalid`, drop and rebuild an invalid one. Code never depends on a new index existing.
 
 ## 5. Stage 1: every store on PostgreSQL, one serving pod
 
