@@ -44,23 +44,26 @@ Only `state.db` sits behind a backend-neutral interface. The rest call `sqlite3.
 
 ### 2.3 Which repository methods the application calls
 
-A pytest plugin wrapped each SQLite repository class and recorded every method called from application code (not from `persistence/` or `tests/`) over the gateway, agent, cron, hermes_cli, acp_adapter, tools and integration suites. Every one of the 21 repositories is used. First complete pass:
+A pytest plugin wrapped each SQLite repository class and recorded every method called from application code (not from `persistence/` or `tests/`) over the gateway, agent, cron, hermes_cli, acp_adapter, tools and integration suites: 6,755 test files, 6,631 passed. Of the 124 that failed, 56 could not be collected (`ModuleNotFoundError`, a dependency missing from the venv), and 52 of the 56 failures also failed in an earlier pass. One failure involves the probe itself (`tests/gateway/test_sessiondb_loop_guard.py`).
+
+All 22 repositories are used by application code, 446 distinct methods (488 counting methods only tests call):
 
 | Repository | Methods used | Repository | Methods used |
 |---|---|---|---|
-| coordination | 73 | hosted_room_peers | 18 |
-| sessions | 62 | worker_executions | 14 |
-| messages | 55 | maintenance | 9 |
-| admissions | 32 | usage | 8 |
-| hosted_rooms | 30 | hosted_room_attachments | 8 |
-| hosted_room_driver | 26 | usage_analytics | 6 |
-| runtime | 24 | state_meta | 4 |
-| bindings | 23 | hosted_room_policy | 4 |
-| lineage | 22 | hosted_room_replicas | 4 |
-| routing | 18 | search | 3 |
+| sessions | 70 | runtime | 17 |
+| coordination | 70 | routing | 13 |
+| messages | 53 | usage_analytics | 13 |
+| admissions | 29 | worker_executions | 12 |
+| hosted_rooms | 28 | usage | 8 |
+| hosted_room_driver | 26 | hosted_room_attachments | 8 |
+| lineage | 22 | state_meta | 4 |
+| bindings | 22 | hosted_room_policy | 4 |
+| maintenance | 18 | hosted_room_replicas | 4 |
+| hosted_room_peers | 18 | search | 3 |
+| | | health | 2 |
 | | | profile_identity | 2 |
 
-445 methods in total. This is a floor: the `hermes_cli` suites of that pass were invalid (the probe was passed as `-p` and read as a profile name) and are being re-measured. Since every store moves anyway, the contract suite, not this list, defines done.
+Since every store moves anyway (D1), the contract suite, not this list, defines done. The list orders the work and shows which methods have no application caller.
 
 ### 2.4 SQLite-specific code in the current backend
 
